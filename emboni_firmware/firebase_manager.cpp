@@ -54,7 +54,9 @@ bool firebase_init() {
     Firebase.begin(&fb_config, &fb_auth);
     Firebase.reconnectWiFi(true);
 
-    fbdo.setResponseSize(4096);
+    // Increase BearSSL SSL buffer & payload limits for base64 camera frame payloads
+    fbdo.setBSSLBufferSize(4096, 2048);
+    fbdo.setResponseSize(8192);
 
     Serial.print("[FIREBASE] Connecting to Realtime Database");
     unsigned long t0 = millis();

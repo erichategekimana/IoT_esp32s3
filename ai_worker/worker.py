@@ -87,8 +87,19 @@ def init_gemini():
             "   Get a free key at https://aistudio.google.com"
         )
     genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel("gemini-1.5-flash")
-    print("[GEMINI] Gemini 1.5 Flash Vision ready.")
+    
+    # Try active Gemini models in priority order
+    for model_name in ["gemini-2.5-flash", "gemini-flash-latest", "gemini-1.5-flash-latest"]:
+        try:
+            model = genai.GenerativeModel(model_name)
+            print(f"[GEMINI] Gemini Vision model ready ({model_name}).")
+            return model
+        except Exception as e:
+            continue
+            
+    # Fallback default
+    model = genai.GenerativeModel("gemini-2.5-flash")
+    print("[GEMINI] Gemini 2.5 Flash Vision ready.")
     return model
 
 

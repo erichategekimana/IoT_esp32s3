@@ -27,7 +27,7 @@
 //  CAMERA SETTINGS
 // ─────────────────────────────────────────────
 #define CAMERA_XCLK_FREQ_HZ  20000000
-#define CAMERA_JPEG_QUALITY  12        // Lower = better quality (range 0–63)
+#define CAMERA_JPEG_QUALITY  15        // Lower = better quality (range 0–63) (15 = ~2.5KB, fast upload)
 // FRAMESIZE_QVGA = 320x240 — good balance: ~15KB JPEG, fast upload
 #define CAMERA_FRAME_SIZE    FRAMESIZE_QVGA
 
