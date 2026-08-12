@@ -128,18 +128,19 @@ void loop() {
     // ── 1. Voice controller (always running) ─────────────────────────────────
     VoiceCommand cmd = voice_tick();
 
-    if (cmd == VOICE_CMD_ON && device_state != STATE_ACTIVE) {
-        buzzer_active();           // 3 fast beeps
-        set_state(STATE_ACTIVE);
-        // Reset timers so actions fire promptly
-        last_sensor_read    = 0;
-        last_camera_capture = 0;
-        last_firebase_push  = 0;
-        last_feedback_poll  = 0;
-
-    } else if (cmd == VOICE_CMD_OFF && device_state == STATE_ACTIVE) {
-        buzzer_standby();          // 1 long beep
-        set_state(STATE_STANDBY);
+    if (cmd == VOICE_CMD_ON) {
+        if (device_state != STATE_ACTIVE) {
+            buzzer_active();           // 3 fast beeps
+            set_state(STATE_ACTIVE);
+            // Reset timers so actions fire promptly
+            last_sensor_read    = 0;
+            last_camera_capture = 0;
+            last_firebase_push  = 0;
+            last_feedback_poll  = 0;
+        } else {
+            buzzer_standby();          // 1 long beep
+            set_state(STATE_STANDBY);
+        }
     }
 
     // ── 2. ACTIVE state operations ───────────────────────────────────────────

@@ -44,9 +44,9 @@
 // ─────────────────────────────────────────────
 // RMS energy threshold to detect a loud sound (wake trigger).
 // Tune this value: increase if false triggers, decrease if misses.
-#define VOICE_ENERGY_WAKE_THRESHOLD   800
-// How many consecutive loud frames needed to confirm wake
-#define VOICE_WAKE_CONFIRM_FRAMES     3
+#define VOICE_ENERGY_WAKE_THRESHOLD   250
+// How many consecutive loud frames needed to confirm wake (1 = instant clap detection)
+#define VOICE_WAKE_CONFIRM_FRAMES     1
 // After wake, how many samples to record for command audio buffer
 #define VOICE_CMD_BUFFER_SAMPLES      (MIC_SAMPLE_RATE * 2)  // 2 seconds
 
