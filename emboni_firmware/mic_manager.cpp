@@ -49,10 +49,20 @@ size_t mic_read(int16_t* buffer, size_t num_samples) {
 
 uint32_t mic_rms(const int16_t* buffer, size_t num_samples) {
     if (num_samples == 0) return 0;
+
+    // 1. Calculate DC mean (average DC level)
+    int64_t sum = 0;
+    for (size_t i = 0; i < num_samples; i++) {
+        sum += buffer[i];
+    }
+    int32_t mean = (int32_t)(sum / (int64_t)num_samples);
+
+    // 2. Calculate AC variance (sound energy with DC offset removed)
     int64_t sum_sq = 0;
     for (size_t i = 0; i < num_samples; i++) {
-        int32_t s = buffer[i];
-        sum_sq += s * s;
+        int32_t dev = (int32_t)buffer[i] - mean;
+        sum_sq += dev * dev;
     }
+
     return (uint32_t)sqrt((double)(sum_sq / (int64_t)num_samples));
 }

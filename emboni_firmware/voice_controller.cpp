@@ -29,10 +29,16 @@ VoiceCommand voice_tick() {
 
     // Live diagnostics: Print RMS when sound is detected or periodically for baseline
     if (isLoud) {
-        Serial.printf("[MIC] Sound detected — RMS: %u (Threshold: %d)\n", rms, VOICE_ENERGY_WAKE_THRESHOLD);
-    } else if ((now - _last_diag_print) > 4000) {
+        Serial.printf("[MIC] Sound detected — AC_RMS: %u (Threshold: %d)\n", rms, VOICE_ENERGY_WAKE_THRESHOLD);
+    } else if ((now - _last_diag_print) > 2000) {
         _last_diag_print = now;
-        Serial.printf("[MIC] Ambient RMS baseline: %u (Threshold: %d)\n", rms, VOICE_ENERGY_WAKE_THRESHOLD);
+        int16_t min_s = 32767, max_s = -32768;
+        for (size_t i = 0; i < samples; i++) {
+            if (_audio_buf[i] < min_s) min_s = _audio_buf[i];
+            if (_audio_buf[i] > max_s) max_s = _audio_buf[i];
+        }
+        Serial.printf("[MIC DIAG] Samples:%zu | Min:%d | Max:%d | AC_RMS:%u (Threshold:%d)\n",
+                      samples, min_s, max_s, rms, VOICE_ENERGY_WAKE_THRESHOLD);
     }
 
     // Debounce (1.5s) to prevent multiple triggers from acoustic reverberation of a single clap
@@ -42,7 +48,7 @@ VoiceCommand voice_tick() {
 
     if (isLoud) {
         _last_trigger_time = now;
-        Serial.printf("[VOICE] Clap / Loud sound detected (RMS=%u) → Triggering Wake / Toggle!\n", rms);
+        Serial.printf("[VOICE] Clap / Loud sound detected (AC_RMS=%u) → Triggering Wake / Toggle!\n", rms);
         return VOICE_CMD_ON;
     }
 
