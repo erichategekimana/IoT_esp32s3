@@ -1,0 +1,18 @@
+# ─── Secrets ────────────────────────────
+.env
+serviceAccountKey.json
+firebase_config.h
+emboni_firmware/firebase_config.h
+
+# ─── Python ─────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# ─── Arduino build artifacts ─────────────
+*.elf
+*.bin
+*.hex
+build/

@@ -1,0 +1,78 @@
+E-Mboni is an AI-powered assistive navigation system for people with visual impairment. It uses this device we're building to understand the environment, determine where obstacles are, decide which ones are dangerous, and give the user short feedback through audio(bluetooth) and vibrations.
+
+How E-Mboni works
+	E-mboni device(this one we're building)
+           ↓
+    Capture image frame, distance infor, motion info, ...
+               ↓
+    Cloud storage(firebase)
+           ↓
+    AI MODELS
+           ↓
+   Detect objects
+           ↓
+   MEMORY / FILTER
+   Confirm detections
+           ↓
+   SPATIAL ENGINE
+   ├── What is it?
+   ├── Where is it?
+   ├── How far?
+   └── Is it dangerous?
+           ↓
+     RISK ANALYSIS
+           ↓
+   VOICE + VIBRATION
+           ↓
+        USER
+        
+1. Device scan the environment
+
+2. AI identifies objects
+
+3. E-Mboni checks whether the detection is real
+
+4. It determines position
+
+5. It provide distance
+
+6. It decides how dangerous the object is
+
+Not every detected object deserves the same warning.
+
+For example:
+
+Person 5 meters away
+        ↓
+     LOW/NORMAL
+
+Person 1 meter away
+        ↓
+     WARNING(vibrator, but we'll use buzzer because we don't have it yet.)
+
+Car 2 meters ahead
+        ↓
+     HIGH DANGER(vibrator, but we'll use buzzer because we don't have it yet.)
+
+7. It understands movement
+
+MemoryEngine can track object history and attempts to determine whether something is:
+
+approaching
+retreating
+stationary
+
+8. The user receives feedback
+
+The final information should be short and actionable.
+
+For example:
+
+Situation	E-Mboni feedback
+Person ahead	"Person ahead."
+Car left	"Car on your left."
+Close obstacle	"Obstacle ahead. Stop."
+Approaching vehicle	"Vehicle approaching. Stop."
+Stairs	"Stairs ahead."
+Path becomes clear	"Path clear."
+========================================

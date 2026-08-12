@@ -1,0 +1,18 @@
+#ifndef FIREBASE_CONFIG_H
+#define FIREBASE_CONFIG_H
+
+// ============================================================
+//  Wi-Fi Credentials
+// ============================================================
+#define WIFI_SSID       "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD   "YOUR_WIFI_PASSWORD"
+
+// ============================================================
+//  Firebase Project Credentials
+// ============================================================
+#define FIREBASE_API_KEY        "YOUR_FIREBASE_API_KEY"
+#define FIREBASE_DATABASE_URL   "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com"
+#define FIREBASE_STORAGE_BUCKET "YOUR_PROJECT_ID.firebasestorage.app"
+#define FIREBASE_PROJECT_ID     "YOUR_PROJECT_ID"
+
+#endif  // FIREBASE_CONFIG_H
