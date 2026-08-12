@@ -104,16 +104,57 @@ def init_gemini():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-#  CORE WORKER
+#  CORE WORKER & DISTANCE HELPERS
 # ─────────────────────────────────────────────────────────────────────────────
-def analyze_frame(model, b64_string: str) -> dict:
+def format_distance_spoken(distance_mm: int) -> str:
+    """Format distance in millimeters to natural spoken meters for Bluetooth TTS."""
+    if distance_mm <= 0:
+        return ""
+    meters = distance_mm / 1000.0
+    if meters < 0.1:
+        return "at close range"
+    elif round(meters, 1) == 1.0:
+        return "at 1 meter"
+    else:
+        return f"at {meters:.1f} meters"
+
+
+def enhance_message_with_distance(message: str, distance_mm: int) -> str:
+    """Enhance high severity message with spoken distance in meters."""
+    if distance_mm <= 0:
+        return message
+    
+    dist_str = format_distance_spoken(distance_mm)
+    if not dist_str or "meter" in message.lower():
+        return message
+
+    # Insert before "Stop." if present for natural speech readability
+    if message.endswith(". Stop."):
+        prefix = message[:-7]
+        return f"{prefix} {dist_str}. Stop."
+    elif message.endswith(" Stop."):
+        prefix = message[:-6]
+        return f"{prefix} {dist_str}. Stop."
+    elif message.endswith("."):
+        return f"{message[:-1]} {dist_str}."
+    else:
+        return f"{message} {dist_str}."
+
+
+def analyze_frame(model, b64_string: str, distance_mm: int = -1) -> dict:
     """Decode base64 JPEG, send to Gemini, parse response."""
     # Decode image
     img_bytes = base64.b64decode(b64_string)
     img = Image.open(BytesIO(img_bytes)).convert("RGB")
 
+    # Pass distance sensor reading to Gemini Vision context if available
+    prompt = VISION_PROMPT
+    if distance_mm > 0:
+        meters = distance_mm / 1000.0
+        prompt += f"\nNote: Distance sensor reading is {distance_mm} mm ({meters:.1f} meters)."
+
     # Call Gemini Flash Vision
-    response = model.generate_content([VISION_PROMPT, img])
+    response = model.generate_content([prompt, img])
     raw = response.text.strip()
 
     # Parse pipe-separated response
@@ -128,12 +169,16 @@ def analyze_frame(model, b64_string: str) -> dict:
         message  = raw[:50] if raw else "Unable to analyze."
         severity = "medium"
 
+    # Add spoken distance information to High severity warnings
+    if severity == "high" and distance_mm > 0:
+        message = enhance_message_with_distance(message, distance_mm)
+
     return {"message": message, "severity": severity}
 
 
 def run_worker(model):
     """Main polling loop."""
-    camera_ref  = db.reference(RTDB_CAMERA_PATH)
+    camera_ref   = db.reference(RTDB_CAMERA_PATH)
     feedback_ref = db.reference(RTDB_FEEDBACK_PATH)
 
     last_frame_id = None
@@ -147,15 +192,23 @@ def run_worker(model):
                 time.sleep(POLL_INTERVAL_SECONDS)
                 continue
 
-            frame_id = camera_data.get("frame_id")
-            b64      = camera_data.get("latest_frame_b64")
+            frame_id    = camera_data.get("frame_id")
+            b64         = camera_data.get("latest_frame_b64")
+            distance_mm = camera_data.get("distance_mm", -1)
+
+            # Fallback check if distance_mm is in /emboni/sensor_data
+            if distance_mm is None or distance_mm < 0:
+                sensor_data = db.reference("/emboni/sensor_data").get()
+                if isinstance(sensor_data, dict):
+                    distance_mm = sensor_data.get("distance_mm", -1)
 
             # Only process if this is a new frame
             if frame_id and frame_id != last_frame_id and b64:
-                print(f"[WORKER] New frame detected: {frame_id}")
+                dist_info = f" (dist:{distance_mm}mm)" if distance_mm > 0 else ""
+                print(f"[WORKER] New frame detected: {frame_id}{dist_info}")
                 last_frame_id = frame_id
 
-                result = analyze_frame(model, b64)
+                result = analyze_frame(model, b64, distance_mm=distance_mm)
 
                 # Write feedback back to RTDB
                 feedback_ref.set({

@@ -14,7 +14,7 @@ struct FeedbackData {
 
 bool         firebase_init();
 void         firebase_push_sensor(const SensorData& data);
-String       firebase_push_frame(camera_fb_t* fb);   // Returns frame_id or ""
+String       firebase_push_frame(camera_fb_t* fb, int distance_mm = -1);   // Returns frame_id or ""
 void         firebase_push_device_state(const char* state);
 FeedbackData firebase_poll_feedback();
 

@@ -160,7 +160,7 @@ void loop() {
             last_camera_capture = now;
             camera_fb_t* fb = camera_capture();
             if (fb) {
-                String fid = firebase_push_frame(fb);
+                String fid = firebase_push_frame(fb, last_sensor.distance_mm);
                 camera_release(fb);
                 if (fid.length() > 0) {
                     Serial.printf("[CAMERA] Frame ID: %s pushed to Firebase.\n", fid.c_str());

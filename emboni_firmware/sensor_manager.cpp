@@ -21,8 +21,9 @@ bool sensor_init() {
         return false;
     }
 
+    lox.configSensor(Adafruit_VL53L0X::VL53L0X_SENSE_LONG_RANGE);
     lox_ready = true;
-    Serial.println("[SENSOR] VL53L0X ready. PIR ready.");
+    Serial.println("[SENSOR] VL53L0X ready (Long Range mode up to 2m). PIR ready.");
     return true;
 }
 

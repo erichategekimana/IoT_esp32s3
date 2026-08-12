@@ -16,3 +16,7 @@ venv/
 *.bin
 *.hex
 build/
+
+# ___ Error files _____
+serial_monitor_log.txt
+ai_worker_log.txt

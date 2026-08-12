@@ -55,8 +55,8 @@ bool firebase_init() {
     Firebase.reconnectWiFi(true);
 
     // Increase BearSSL SSL buffer & payload limits for base64 camera frame payloads
-    fbdo.setBSSLBufferSize(4096, 2048);
-    fbdo.setResponseSize(8192);
+    fbdo.setBSSLBufferSize(8192, 8192);
+    fbdo.setResponseSize(16384);
 
     Serial.print("[FIREBASE] Connecting to Realtime Database");
     unsigned long t0 = millis();
@@ -119,7 +119,7 @@ String firebase_make_frame_id() {
 //  NOTE: At QVGA quality=12, frames are ~10–20 KB → base64 is ~15–27 KB.
 //  This is well within RTDB's per-node limit.
 // ─────────────────────────────────────────────────────────────────────────────
-String firebase_push_frame(camera_fb_t* fb) {
+String firebase_push_frame(camera_fb_t* fb, int distance_mm) {
     if (!Firebase.ready() || !fb) return "";
 
     String frame_id = firebase_make_frame_id();
@@ -144,12 +144,13 @@ String firebase_push_frame(camera_fb_t* fb) {
     meta.set("frame_id",         frame_id);
     meta.set("timestamp",        (int)(millis() / 1000));
     meta.set("size_bytes",       (int)fb->len);
+    meta.set("distance_mm",      distance_mm);
     meta.set("latest_frame_b64", String(b64_buf));
 
     free(b64_buf);
 
     if (Firebase.setJSON(fbdo, "/emboni/camera", meta)) {
-        Serial.printf("[FIREBASE] Frame pushed — ID:%s (%zu bytes)\n", frame_id.c_str(), fb->len);
+        Serial.printf("[FIREBASE] Frame pushed — ID:%s (%zu bytes, dist:%dmm)\n", frame_id.c_str(), fb->len, distance_mm);
         return frame_id;
     } else {
         Serial.printf("[FIREBASE] Frame push FAILED: %s\n", fbdo.errorReason().c_str());
