@@ -104,18 +104,11 @@ void setup() {
         Serial.println("[BOOT] Sensor init failed — distance disabled.");
     }
 
-    // 5. Microphone + Voice controller
-    if (mic_init()) {
-        voice_init();
-    } else {
-        Serial.println("[BOOT] Mic failed — voice control disabled.");
-    }
+    // 5. Boot complete signal — auto-start ACTIVE mode directly
+    buzzer_active();  // 3 fast beeps
+    set_state(STATE_ACTIVE);
 
-    // 6. Boot complete signal
-    buzzer_ready();  // 1 short beep
-    set_state(STATE_STANDBY);
-
-    Serial.println("[BOOT] E-Mboni ready. Clap to wake.");
+    Serial.println("[BOOT] E-Mboni ready and ACTIVE. Automatic operation started.");
     Serial.println("────────────────────────────────────────");
 }
 
@@ -125,23 +118,7 @@ void setup() {
 void loop() {
     uint32_t now = millis();
 
-    // ── 1. Voice controller (always running) ─────────────────────────────────
-    VoiceCommand cmd = voice_tick();
-
-    if (cmd == VOICE_CMD_ON) {
-        if (device_state != STATE_ACTIVE) {
-            buzzer_active();           // 3 fast beeps
-            set_state(STATE_ACTIVE);
-            // Reset timers so actions fire promptly
-            last_sensor_read    = 0;
-            last_camera_capture = 0;
-            last_firebase_push  = 0;
-            last_feedback_poll  = 0;
-        } else {
-            buzzer_standby();          // 1 long beep
-            set_state(STATE_STANDBY);
-        }
-    }
+    // ── ACTIVE state operations (Automatic continuous loop) ───────────────────
 
     // ── 2. ACTIVE state operations ───────────────────────────────────────────
     if (device_state == STATE_ACTIVE) {
