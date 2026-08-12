@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Mboni Bluetooth Audio Companion</title>
+
+    <!-- Google Fonts & Font Awesome Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Firebase JS SDK (v9 Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #020617 100%);
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --accent-purple: #8b5cf6;
+            --accent-cyan: #06b6d4;
+            --accent-green: #10b981;
+            --accent-yellow: #f59e0b;
+            --accent-red: #ef4444;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: var(--bg-gradient);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 1.5rem 1rem;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 520px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 0.5rem;
+        }
+
+        header h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.85rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #c084fc, #38bdf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+        }
+
+        header p {
+            color: var(--text-secondary);
+            font-size: 0.88rem;
+            margin-top: 0.25rem;
+        }
+
+        /* Glassmorphism Card */
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border);
+            border-radius: 1.25rem;
+            padding: 1.5rem;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        /* Status Header */
+        .status-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.4rem 0.85rem;
+            border-radius: 2rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(52, 211, 153, 0.3);
+        }
+
+        .status-badge.disconnected {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border-color: rgba(248, 113, 113, 0.3);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: currentColor;
+            animation: pulse-dot 1.8s infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+
+        .bt-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--accent-cyan);
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        /* Start Audio Overlay Banner */
+        #audioUnlockBanner {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.25), rgba(6, 182, 212, 0.25));
+            border: 1px solid rgba(167, 139, 250, 0.4);
+            border-radius: 1rem;
+            padding: 1.2rem;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        #audioUnlockBanner p {
+            font-size: 0.92rem;
+            color: #e2e8f0;
+            line-height: 1.4;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #7c3aed, #2563eb);
+            color: #fff;
+            border: none;
+            padding: 0.75rem 1.6rem;
+            border-radius: 2rem;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            box-shadow: 0 10px 25px rgba(124, 58, 237, 0.4);
+            transition: all 0.2s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 14px 30px rgba(124, 58, 237, 0.6);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        /* Current Feedback Display */
+        .feedback-display {
+            text-align: center;
+            padding: 1rem 0;
+        }
+
+        .severity-pill {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.75rem;
+        }
+
+        .severity-high { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid #ef4444; }
+        .severity-medium { background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid #f59e0b; }
+        .severity-low { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid #10b981; }
+
+        .message-text {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.45rem;
+            font-weight: 600;
+            color: #ffffff;
+            line-height: 1.35;
+            min-height: 3.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Audio Visualizer Waves */
+        .sound-wave {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            height: 24px;
+            margin-top: 0.8rem;
+        }
+
+        .wave-bar {
+            width: 4px;
+            height: 6px;
+            background-color: var(--accent-purple);
+            border-radius: 2px;
+            transition: height 0.15s ease;
+        }
+
+        .sound-wave.playing .wave-bar {
+            animation: wave-anim 0.8s infinite ease-in-out alternate;
+        }
+
+        .sound-wave.playing .wave-bar:nth-child(1) { animation-delay: 0.0s; }
+        .sound-wave.playing .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+        .sound-wave.playing .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+        .sound-wave.playing .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+        .sound-wave.playing .wave-bar:nth-child(5) { animation-delay: 0.6s; }
+
+        @keyframes wave-anim {
+            0% { height: 6px; background-color: var(--accent-purple); }
+            100% { height: 22px; background-color: var(--accent-cyan); }
+        }
+
+        /* Controls Grid */
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .btn-secondary {
+            background: rgba(51, 65, 85, 0.7);
+            color: #cbd5e1;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 0.65rem 1rem;
+            border-radius: 0.75rem;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: background 0.2s ease;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(71, 85, 105, 0.9);
+            color: #ffffff;
+        }
+
+        /* Volume Control */
+        .volume-control {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: rgba(15, 23, 42, 0.5);
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .volume-control i {
+            color: var(--text-secondary);
+            width: 18px;
+        }
+
+        .volume-slider {
+            flex: 1;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 3px;
+            background: #334155;
+            outline: none;
+        }
+
+        .volume-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--accent-purple);
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
+        }
+
+        /* History Log */
+        .log-section {
+            display: flex;
+            flex-direction: column;
+            gap: 0.6rem;
+        }
+
+        .log-section h3 {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .log-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            max-height: 200px;
+            overflow-y: auto;
+            padding-right: 0.25rem;
+        }
+
+        .log-item {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 0.75rem;
+            padding: 0.75rem 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.88rem;
+        }
+
+        .log-time {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <h1><i class="fa-solid fa-eye"></i> E-Mboni Audio</h1>
+            <p>Bluetooth Earphone Voice Companion</p>
+        </header>
+
+        <!-- Main Status Card -->
+        <div class="glass-card">
+            <div class="status-header">
+                <div id="statusBadge" class="status-badge disconnected">
+                    <span class="status-dot"></span>
+                    <span id="statusText">Connecting...</span>
+                </div>
+                <div class="bt-indicator">
+                    <i class="fa-bluetooth-b fa-brands"></i>
+                    <span>Earphone Output</span>
+                </div>
+            </div>
+
+            <!-- Unlock Audio Banner (Browser Autoplay Requirement) -->
+            <div id="audioUnlockBanner">
+                <p><i class="fa-solid fa-headphones-simple fa-lg" style="color:#a78bfa; margin-right:6px;"></i> Connect your Bluetooth earphones to this device, then tap below to enable live voice guidance.</p>
+                <button class="btn-primary" onclick="enableAudioPlayback()">
+                    <i class="fa-solid fa-play"></i> Start E-Mboni Audio
+                </button>
+            </div>
+
+            <!-- Active Feedback Display -->
+            <div id="activeDisplay" class="feedback-display" style="display: none;">
+                <span id="severityPill" class="severity-pill severity-low">CLEAR</span>
+                <div id="messageText" class="message-text">Waiting for AI feedback...</div>
+                
+                <!-- Audio Wave Visualizer -->
+                <div id="soundWave" class="sound-wave">
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                    <div class="wave-bar"></div>
+                </div>
+            </div>
+
+            <!-- Controls Grid -->
+            <div class="controls-grid" style="margin-top: 1rem;">
+                <button class="btn-secondary" onclick="replayLastMessage()">
+                    <i class="fa-solid fa-rotate-right"></i> Repeat Voice
+                </button>
+                <button class="btn-secondary" onclick="testAudioSound()">
+                    <i class="fa-solid fa-volume-high"></i> Test Sound
+                </button>
+            </div>
+
+            <!-- Volume Slider -->
+            <div class="volume-control">
+                <i class="fa-solid fa-volume-low"></i>
+                <input type="range" id="volumeSlider" class="volume-slider" min="0" max="1" step="0.05" value="1.0" onchange="updateVolume(this.value)">
+                <i class="fa-solid fa-volume-high"></i>
+            </div>
+        </div>
+
+        <!-- History Log Card -->
+        <div class="glass-card">
+            <div class="log-section">
+                <h3><span>Recent Voice Alerts</span> <i class="fa-solid fa-clock-rotate-left"></i></h3>
+                <div id="logList" class="log-list">
+                    <div class="log-item" style="color: var(--text-secondary);">No alerts received yet.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Configuration for E-Mboni RTDB
+        const firebaseConfig = {
+            databaseURL: "https://esp32s3-a8768-default-rtdb.firebaseio.com"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // Audio state variables
+        let audioUnlocked = false;
+        let currentAudio  = null;
+        let lastMessage   = "";
+        let lastAudioB64  = "";
+        let audioVolume   = 1.0;
+        let lastSeenTS    = "";
+
+        // Elements
+        const statusBadge      = document.getElementById('statusBadge');
+        const statusText       = document.getElementById('statusText');
+        const audioUnlockBanner= document.getElementById('audioUnlockBanner');
+        const activeDisplay    = document.getElementById('activeDisplay');
+        const messageText      = document.getElementById('messageText');
+        const severityPill     = document.getElementById('severityPill');
+        const soundWave        = document.getElementById('soundWave');
+        const logList          = document.getElementById('logList');
+
+        // Unlocks Audio Playback context for Chrome/Safari/Firefox
+        function enableAudioPlayback() {
+            audioUnlocked = true;
+            audioUnlockBanner.style.display = 'none';
+            activeDisplay.style.display = 'block';
+
+            // Play short silent tone to unlock audio context
+            const silent = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA");
+            silent.play().catch(() => {});
+
+            speakText("E-Mboni audio companion ready. Bluetooth earphone active.");
+        }
+
+        function updateVolume(val) {
+            audioVolume = parseFloat(val);
+            if (currentAudio) {
+                currentAudio.volume = audioVolume;
+            }
+        }
+
+        // Play audio from base64 MP3 or fallback to Web Speech API
+        function playFeedbackAudio(message, audioB64, severity) {
+            if (!audioUnlocked) return;
+
+            // Stop any currently playing audio
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+
+            soundWave.classList.add('playing');
+
+            if (audioB64 && audioB64.startsWith("data:audio")) {
+                currentAudio = new Audio(audioB64);
+                currentAudio.volume = audioVolume;
+                currentAudio.onended = () => soundWave.classList.remove('playing');
+                currentAudio.onerror = () => {
+                    soundWave.classList.remove('playing');
+                    speakText(message);
+                };
+                currentAudio.play().catch(err => {
+                    console.warn("Audio play blocked, using TTS fallback:", err);
+                    speakText(message);
+                });
+            } else {
+                speakText(message);
+            }
+        }
+
+        // Fallback Web Speech API
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.volume = audioVolume;
+            utterance.rate = 1.0;
+            utterance.onstart = () => soundWave.classList.add('playing');
+            utterance.onend   = () => soundWave.classList.remove('playing');
+            utterance.onerror = () => soundWave.classList.remove('playing');
+            
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function updateUI(message, severity, timestamp) {
+            messageText.innerText = message || "Listening...";
+            
+            severityPill.className = "severity-pill severity-" + (severity || "low").toLowerCase();
+            severityPill.innerText = (severity || "clear").toUpperCase();
+
+            // Add to history log
+            const timeStr = timestamp ? new Date(parseInt(timestamp) * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'}) : new Date().toLocaleTimeString();
+            
+            const item = document.createElement('div');
+            item.className = 'log-item';
+            item.innerHTML = `
+                <div>
+                    <strong>${escapeHtml(message)}</strong>
+                </div>
+                <span class="log-time">${timeStr}</span>
+            `;
+
+            if (logList.children.length === 1 && logList.children[0].innerText.includes("No alerts")) {
+                logList.innerHTML = "";
+            }
+
+            logList.insertBefore(item, logList.firstChild);
+
+            // Limit log list to 15 items
+            while (logList.children.length > 15) {
+                logList.removeChild(logList.lastChild);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.innerText = text;
+            return div.innerHTML;
+        }
+
+        function replayLastMessage() {
+            if (lastMessage) {
+                playFeedbackAudio(lastMessage, lastAudioB64, "medium");
+            }
+        }
+
+        function testAudioSound() {
+            const testMsg = "Test alert. Obstacle ahead at 1 meter. Stop.";
+            updateUI(testMsg, "high", Math.floor(Date.now() / 1000));
+            speakText(testMsg);
+        }
+
+        // ── Real-Time Firebase Listener ──────────────────────────────────────
+        const feedbackRef = db.ref('/emboni/feedback/latest');
+
+        // Check connection status
+        db.ref('.info/connected').on('value', (snap) => {
+            if (snap.val() === true) {
+                statusBadge.className = 'status-badge';
+                statusText.innerText = 'E-Mboni Connected';
+            } else {
+                statusBadge.className = 'status-badge disconnected';
+                statusText.innerText = 'Connecting...';
+            }
+        });
+
+        // Listen for live feedback updates
+        feedbackRef.on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (!data) return;
+
+            const message  = data.message || "";
+            const severity = data.severity || "low";
+            const audioB64 = data.audio_b64 || "";
+            const ts       = data.timestamp || "";
+
+            if (ts !== lastSeenTS && message.length > 0) {
+                lastSeenTS   = ts;
+                lastMessage  = message;
+                lastAudioB64 = audioB64;
+
+                updateUI(message, severity, ts);
+                playFeedbackAudio(message, audioB64, severity);
+            }
+        });
+    </script>
+</body>
+</html>
