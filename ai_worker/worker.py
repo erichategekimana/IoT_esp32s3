@@ -89,18 +89,28 @@ def init_gemini():
         )
     genai.configure(api_key=GEMINI_API_KEY)
     
-    # Try active Gemini models in priority order
-    for model_name in ["gemini-2.5-flash", "gemini-flash-latest", "gemini-1.5-flash-latest"]:
+    # Active Gemini models in priority order
+    candidate_models = [
+        "gemini-3.6-flash",
+        "gemini-flash-latest",
+        "gemini-3.5-flash",
+        "gemini-3-flash-preview"
+    ]
+
+    for model_name in candidate_models:
         try:
             model = genai.GenerativeModel(model_name)
-            print(f"[GEMINI] Gemini Vision model ready ({model_name}).")
+            # Perform a quick verification call to ensure model is active
+            model.generate_content("hello")
+            print(f"[GEMINI] Gemini Vision model active & ready ({model_name}).")
             return model
         except Exception as e:
+            print(f"[GEMINI] Model {model_name} unavailable ({e}), trying next...")
             continue
             
     # Fallback default
-    model = genai.GenerativeModel("gemini-2.5-flash")
-    print("[GEMINI] Gemini 2.5 Flash Vision ready.")
+    model = genai.GenerativeModel("gemini-flash-latest")
+    print("[GEMINI] Gemini Flash Vision ready (fallback: gemini-flash-latest).")
     return model
 
 
