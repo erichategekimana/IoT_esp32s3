@@ -6,8 +6,10 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  FirebaseESP32 objects (Mobizt library)
+//  Dedicated handles for push operations vs feedback polling to prevent SSL collisions
 // ─────────────────────────────────────────────────────────────────────────────
-static FirebaseData   fbdo;
+static FirebaseData   fbdo_push;
+static FirebaseData   fbdo_poll;
 static FirebaseConfig fb_config;
 static FirebaseAuth   fb_auth;
 
@@ -54,9 +56,14 @@ bool firebase_init() {
     Firebase.begin(&fb_config, &fb_auth);
     Firebase.reconnectWiFi(true);
 
-    // Increase BearSSL SSL buffer & payload limits for base64 camera frame payloads
-    fbdo.setBSSLBufferSize(8192, 8192);
-    fbdo.setResponseSize(16384);
+    // Configure BearSSL SSL buffers:
+    // fbdo_push: Set 16384 bytes RX to fit maximum standard TLS 1.2/1.3 record fragments (RFC 5246/8446)
+    fbdo_push.setBSSLBufferSize(16384, 4096);
+    fbdo_push.setResponseSize(16384);
+
+    // fbdo_poll: Dedicated lightweight handle for polling feedback without SSL socket collisions
+    fbdo_poll.setBSSLBufferSize(4096, 512);
+    fbdo_poll.setResponseSize(4096);
 
     Serial.print("[FIREBASE] Connecting to Realtime Database");
     unsigned long t0 = millis();
@@ -67,15 +74,15 @@ bool firebase_init() {
     Serial.println();
 
     if (!Firebase.ready()) {
-        Serial.printf("[FIREBASE] Connection FAILED — error: %s\n", fbdo.errorReason().c_str());
+        Serial.printf("[FIREBASE] Connection FAILED — error: %s\n", fbdo_push.errorReason().c_str());
         return false;
     }
 
     // Perform a LIVE test write to confirm active communication with Firebase RTDB
-    if (Firebase.setString(fbdo, "/emboni/device/status", "online")) {
+    if (Firebase.setString(fbdo_push, "/emboni/device/status", "online")) {
         Serial.println("[FIREBASE] REAL CONNECTIVITY CONFIRMED! (Live Write Succeeded)");
     } else {
-        Serial.printf("[FIREBASE] Connection WARNING — Write Test Failed: %s\n", fbdo.errorReason().c_str());
+        Serial.printf("[FIREBASE] Connection WARNING — Write Test Failed: %s\n", fbdo_push.errorReason().c_str());
         return false;
     }
 
@@ -93,13 +100,13 @@ void firebase_push_sensor(const SensorData& data) {
     json.set("alert_level",      risk_level_name(data.risk_level));
     json.set("timestamp",        (int)(millis() / 1000));
 
-    if (Firebase.setJSON(fbdo, "/emboni/sensor_data", json)) {
+    if (Firebase.setJSON(fbdo_push, "/emboni/sensor_data", json)) {
         Serial.printf("[FIREBASE] Sensor pushed — dist:%dmm motion:%s level:%s\n",
                       data.distance_mm,
                       data.motion_detected ? "YES" : "no",
                       risk_level_name(data.risk_level));
     } else {
-        Serial.printf("[FIREBASE] Sensor push FAILED: %s\n", fbdo.errorReason().c_str());
+        Serial.printf("[FIREBASE] Sensor push FAILED: %s\n", fbdo_push.errorReason().c_str());
     }
 }
 
@@ -115,9 +122,6 @@ String firebase_make_frame_id() {
 //  /emboni/camera/latest_frame_b64. The Python AI worker reads this field,
 //  decodes, and processes. Frame metadata (ID + timestamp) is stored separately
 //  so the worker can detect new frames by watching /emboni/camera/frame_id.
-//
-//  NOTE: At QVGA quality=12, frames are ~10–20 KB → base64 is ~15–27 KB.
-//  This is well within RTDB's per-node limit.
 // ─────────────────────────────────────────────────────────────────────────────
 String firebase_push_frame(camera_fb_t* fb, int distance_mm) {
     if (!Firebase.ready() || !fb) return "";
@@ -125,7 +129,6 @@ String firebase_push_frame(camera_fb_t* fb, int distance_mm) {
     String frame_id = firebase_make_frame_id();
 
     // ── Base64 encode ──────────────────────────────────────────────────────
-    // Arduino's built-in base64 encoder
     size_t b64_len = (fb->len + 2) / 3 * 4 + 1;
     char*  b64_buf = (char*)malloc(b64_len);
     if (!b64_buf) {
@@ -133,7 +136,7 @@ String firebase_push_frame(camera_fb_t* fb, int distance_mm) {
         return "";
     }
 
-    // Use mbedtls base64 (available in Arduino ESP32 core via mbedtls/base64.h)
+    // Use mbedtls base64
     size_t out_len = 0;
     mbedtls_base64_encode((unsigned char*)b64_buf, b64_len, &out_len,
                            fb->buf, fb->len);
@@ -149,11 +152,11 @@ String firebase_push_frame(camera_fb_t* fb, int distance_mm) {
 
     free(b64_buf);
 
-    if (Firebase.setJSON(fbdo, "/emboni/camera", meta)) {
+    if (Firebase.setJSON(fbdo_push, "/emboni/camera", meta)) {
         Serial.printf("[FIREBASE] Frame pushed — ID:%s (%zu bytes, dist:%dmm)\n", frame_id.c_str(), fb->len, distance_mm);
         return frame_id;
     } else {
-        Serial.printf("[FIREBASE] Frame push FAILED: %s\n", fbdo.errorReason().c_str());
+        Serial.printf("[FIREBASE] Frame push FAILED: %s\n", fbdo_push.errorReason().c_str());
         return "";
     }
 }
@@ -167,7 +170,7 @@ void firebase_push_device_state(const char* state) {
     json.set("last_seen", (int)(millis() / 1000));
     json.set("wifi_rssi", (int)WiFi.RSSI());
 
-    Firebase.setJSON(fbdo, "/emboni/device", json);
+    Firebase.setJSON(fbdo_push, "/emboni/device", json);
     Serial.printf("[FIREBASE] Device state: %s\n", state);
 }
 
@@ -176,14 +179,14 @@ FeedbackData firebase_poll_feedback() {
     FeedbackData result = { "", "", "", false };
     if (!Firebase.ready()) return result;
 
-    if (!Firebase.getJSON(fbdo, "/emboni/feedback/latest")) {
+    if (!Firebase.getJSON(fbdo_poll, "/emboni/feedback/latest")) {
         // No feedback yet — not an error
         return result;
     }
 
     FirebaseJson    json;
     FirebaseJsonData jd;
-    json.setJsonData(fbdo.jsonString());
+    json.setJsonData(fbdo_poll.jsonString());
 
     json.get(jd, "message");  if (jd.success) result.message  = jd.stringValue;
     json.get(jd, "severity"); if (jd.success) result.severity = jd.stringValue;
