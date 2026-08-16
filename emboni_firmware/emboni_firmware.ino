@@ -92,17 +92,17 @@ void setup() {
     Serial.println("║   E-Mboni Assistive Navigation Starting...    ║");
     Serial.println("╚═══════════════════════════════════════════════╝");
 
-    // Initialize all actuators
+    // Initialize all actuators with thermal DC protection (hold LOW on boot)
+    pinMode(SPEAKER_PIN, OUTPUT);
+    digitalWrite(SPEAKER_PIN, LOW);
+    speaker_init();
     buzzer_init();
     vibrator_init();
-    speaker_init();
 
-    // Boot sequence: musical chime, followed by haptic pulse (strictly sequential)
+    // Boot sequence: clean musical chime (no unnecessary vibration during boot)
     speaker_boot_chime();
     speaker_stop();
-    delay(80); // Inrush current settle gap
-    vibrator_confirm();
-    delay(80);
+    delay(60);
 
     // 1. Wi-Fi
     wifi_connect();
@@ -122,13 +122,11 @@ void setup() {
         Serial.println("[BOOT] VL53L0X init failed — distance telemetry disabled.");
     }
 
-    // 5. Ready notification: rising melodic ping, then buzzer, then haptic pulse (sequential)
+    // 5. Ready notification: rising melodic ping + active beep confirmation
     speaker_ready_chime();
     speaker_stop();
     delay(60);
     buzzer_active();
-    delay(60);
-    vibrator_ready();
     set_state(STATE_ACTIVE);
 
     Serial.println("[BOOT] E-Mboni ready & ACTIVE. Real-time safety engine running.");
@@ -151,20 +149,24 @@ void loop() {
             last_sensor      = sensor_read();
 
             if (last_sensor.valid) {
-                // Instant local hardware reflex based on proximity risk
+                // Instant local hardware reflex:
+                // - LOW Risk (Caution): ONLY 1x small buzzer beep. NO vibration.
+                // - MEDIUM Risk (Warning): 2 spikes buzzer + 2 spikes medium vibrator.
+                // - HIGH Risk (Danger): High risk buzzer alarm + high power strong vibration.
                 switch (last_sensor.risk_level) {
                     case RISK_DANGER:
-                        Serial.printf("[REFLEX] DANGER! Obstacle at %d mm -> Immediate Vibration + Buzzer\n", last_sensor.distance_mm);
+                        Serial.printf("[REFLEX] DANGER! Obstacle at %d mm -> High Power Vibration + Danger Buzzer\n", last_sensor.distance_mm);
                         vibrator_danger();
                         buzzer_danger();
                         break;
                     case RISK_WARNING:
-                        Serial.printf("[REFLEX] WARNING! Obstacle at %d mm -> Warning Pulse\n", last_sensor.distance_mm);
+                        Serial.printf("[REFLEX] WARNING! Obstacle at %d mm -> 2 Spikes Vibration + Warning Buzzer\n", last_sensor.distance_mm);
                         vibrator_warning();
                         buzzer_warning();
                         break;
                     case RISK_CAUTION:
-                        vibrator_caution();
+                        Serial.printf("[REFLEX] CAUTION! Obstacle at %d mm -> Small Buzzer Only (No Vibration)\n", last_sensor.distance_mm);
+                        buzzer_caution();
                         break;
                     default:
                         break;
@@ -209,10 +211,23 @@ void loop() {
                               fb_data.message.c_str(), fb_data.severity.c_str());
                 Serial.printf("═══════════════════════════════════════════════\n");
 
-                // 1. Trigger tactile haptic pulse first
-                vibrator_alert(fb_data.severity);
-                vibrator_off();
-                delay(60); // Inrush current settle pause
+                // 1. Trigger coordinated cues:
+                // - Low severity: ONLY 1x small buzzer. NO vibration.
+                // - Medium severity: 2 spikes buzzer + 2 spikes medium vibrator.
+                // - High severity: High risk buzzer + high power vibrator.
+                if (fb_data.severity == "low") {
+                    buzzer_caution();
+                } else if (fb_data.severity == "medium") {
+                    buzzer_warning();
+                    vibrator_warning();
+                    vibrator_off();
+                    delay(60); // Settle gap before speech
+                } else if (fb_data.severity == "high") {
+                    buzzer_danger();
+                    vibrator_danger();
+                    vibrator_off();
+                    delay(60); // Settle gap before speech
+                }
 
                 // 2. Fetch and play spoken audio directly on the transistor speaker (D1)
                 if (fb_data.audio_ready) {
@@ -226,16 +241,12 @@ void loop() {
                         
                         // Immediately free memory from PSRAM/Heap to prevent storage buildup
                         free(pcm_buf);
-                    } else {
-                        // Fallback beep if audio packet had an issue
-                        buzzer_feedback(fb_data.severity);
                     }
-                } else {
-                    buzzer_feedback(fb_data.severity);
                 }
             }
         }
     }
+
 
     // ── 5. WiFi Watchdog ──────────────────────────────────────────────────────
     if (WiFi.status() != WL_CONNECTED) {

@@ -21,11 +21,13 @@ def generate_tts_bundle(text: str) -> tuple[str, str]:
         # 1. MP3 Base64 for Web Companion
         mp3_b64 = f"data:audio/mp3;base64,{base64.b64encode(mp3_bytes).decode('utf-8')}"
 
-        # 2. 8-bit unsigned 8000 Hz Mono PCM with silence trimming & loudness normalization for ESP32
+        # 2. Voice-Optimized 8-bit 8000 Hz Mono PCM with speech bandpass & dynamic volume boost
+        # Highpass (250Hz) removes inaudible bass draining phone speaker coil;
+        # Compand + Volume boost + Peak Limiter pushes speech amplitude to full 0-255 dynamic range.
         proc = subprocess.Popen(
             [
                 'ffmpeg', '-y', '-i', 'pipe:0',
-                '-af', 'silenceremove=1:0:-40dB,loudnorm',
+                '-af', 'silenceremove=1:0:-40dB,highpass=f=250,lowpass=f=3600,compand=attacks=0.01:decays=0.08:points=-50/-50|-25/-5|0/0,volume=2.5,alimiter=limit=0.99',
                 '-f', 'u8', '-ar', '8000', '-ac', '1',
                 'pipe:1'
             ],
@@ -40,4 +42,5 @@ def generate_tts_bundle(text: str) -> tuple[str, str]:
     except Exception as e:
         print(f"[TTS] ERROR generating audio bundle: {e}")
         return "", ""
+
 

@@ -60,36 +60,37 @@ void vibrator_pulse(int count, int on_ms, int gap_ms, uint8_t power) {
 //  TACTILE ALERT PATTERNS
 // ─────────────────────────────────────────────────────────────────────────────
 void vibrator_ready() {
-    vibrator_pulse(1, 120, 0, VIBRATOR_POWER_MEDIUM);
+    vibrator_pulse(1, 100, 0, VIBRATOR_POWER_MEDIUM);
 }
 
 void vibrator_confirm() {
-    vibrator_pulse(2, 100, 80, VIBRATOR_POWER_MEDIUM);
+    vibrator_pulse(2, 80, 60, VIBRATOR_POWER_MEDIUM);
 }
 
 void vibrator_caution() {
-    // 1x soft gentle pulse (~43% power)
-    vibrator_pulse(1, 150, 0, VIBRATOR_POWER_SOFT);
+    // Low risk: NO vibration (only buzzer sounds)
+    vibrator_off();
 }
 
 void vibrator_warning() {
-    // 2x distinct medium pulses (~63% power)
-    vibrator_pulse(2, 180, 100, VIBRATOR_POWER_MEDIUM);
+    // Medium risk: 2x distinct medium spikes (~63% power)
+    vibrator_pulse(2, 140, 90, VIBRATOR_POWER_MEDIUM);
 }
 
 void vibrator_danger() {
-    // 4 rapid strong pulses (~78% power) — safe for 3.3V rail
+    // High risk: 4x rapid strong power pulses (~78% power)
     for (int i = 0; i < 4; i++) {
         vibrator_set_power(VIBRATOR_POWER_STRONG);
-        delay(100);
+        delay(110);
         vibrator_off();
         delay(60);
     }
 }
 
 void vibrator_alert(const String& severity) {
-    if      (severity == "low")    vibrator_caution();
-    else if (severity == "medium") vibrator_warning();
-    else if (severity == "high")   vibrator_danger();
+    if      (severity == "low")    vibrator_caution();  // No vibration for low risk
+    else if (severity == "medium") vibrator_warning();  // 2 spikes medium power
+    else if (severity == "high")   vibrator_danger();   // High power danger vibration
 }
+
 
