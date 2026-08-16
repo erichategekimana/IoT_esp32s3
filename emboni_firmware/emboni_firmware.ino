@@ -97,9 +97,12 @@ void setup() {
     vibrator_init();
     speaker_init();
 
-    // Boot chime & dual haptic pulse
+    // Boot sequence: musical chime, followed by haptic pulse (strictly sequential)
     speaker_boot_chime();
+    speaker_stop();
+    delay(80); // Inrush current settle gap
     vibrator_confirm();
+    delay(80);
 
     // 1. Wi-Fi
     wifi_connect();
@@ -119,9 +122,12 @@ void setup() {
         Serial.println("[BOOT] VL53L0X init failed — distance telemetry disabled.");
     }
 
-    // 5. Ready notification: rising melodic ping + fast triple beep + haptic pulse
+    // 5. Ready notification: rising melodic ping, then buzzer, then haptic pulse (sequential)
     speaker_ready_chime();
+    speaker_stop();
+    delay(60);
     buzzer_active();
+    delay(60);
     vibrator_ready();
     set_state(STATE_ACTIVE);
 
@@ -203,17 +209,20 @@ void loop() {
                               fb_data.message.c_str(), fb_data.severity.c_str());
                 Serial.printf("═══════════════════════════════════════════════\n");
 
-                // Trigger coordinated tactile feedback
+                // 1. Trigger tactile haptic pulse first
                 vibrator_alert(fb_data.severity);
+                vibrator_off();
+                delay(60); // Inrush current settle pause
 
-                // Fetch and play spoken audio directly on the transistor speaker (D1)
+                // 2. Fetch and play spoken audio directly on the transistor speaker (D1)
                 if (fb_data.audio_ready) {
                     size_t pcm_len = 0;
                     uint8_t* pcm_buf = firebase_fetch_audio(&pcm_len);
 
                     if (pcm_buf && pcm_len > 0) {
-                        // Modulate 8kHz PCM directly to speaker pin D1
+                        // Modulate 8kHz PCM directly to speaker pin D1 (while vibrator is strictly OFF)
                         speaker_play_pcm(pcm_buf, pcm_len, SPEAKER_SAMPLE_RATE);
+                        speaker_stop();
                         
                         // Immediately free memory from PSRAM/Heap to prevent storage buildup
                         free(pcm_buf);

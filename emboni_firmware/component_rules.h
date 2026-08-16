@@ -32,6 +32,16 @@
 #define SPEAKER_SAMPLE_RATE  8000   // 8kHz 8-bit mono PCM speech
 
 // ─────────────────────────────────────────────
+//  VIBRATOR PWM & POWER SETTINGS
+// ─────────────────────────────────────────────
+#define VIBRATOR_LEDC_CHANNEL  1
+#define VIBRATOR_LEDC_TIMER    LEDC_TIMER_1
+#define VIBRATOR_PWM_FREQ_HZ   1000   // 1kHz carrier for smooth tactile vibration
+#define VIBRATOR_POWER_SOFT    110    // ~43% duty cycle (gentle buzz)
+#define VIBRATOR_POWER_MEDIUM  160    // ~63% duty cycle (default safe medium power)
+#define VIBRATOR_POWER_STRONG  200    // ~78% duty cycle (firm danger pulse)
+
+// ─────────────────────────────────────────────
 //  CAMERA SETTINGS
 // ─────────────────────────────────────────────
 #define CAMERA_XCLK_FREQ_HZ  20000000

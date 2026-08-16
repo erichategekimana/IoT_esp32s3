@@ -38,26 +38,27 @@ def get_latest_distance() -> int:
 def write_feedback(message: str, severity: str, frame_id: str, timestamp: str, audio_b64: str = "", audio_pcm_b64: str = ""):
     """
     Write AI feedback to RTDB with isolated payload architecture:
-      - RTDB_FEEDBACK_PATH (/emboni/feedback/latest): Lightweight metadata + Web Audio
-      - /emboni/feedback/audio: Dedicated PCM node fetched on-demand by ESP32-S3
+      - RTDB_FEEDBACK_PATH (/emboni/feedback/latest): Strictly lightweight metadata (~120 bytes)
+      - /emboni/feedback/audio: Dedicated audio payload node (PCM for ESP32, MP3 for Web)
     """
-    # 1. Write lightweight feedback metadata (with Web MP3)
+    # 1. Write strictly lightweight feedback metadata
     feedback_ref = db.reference(RTDB_FEEDBACK_PATH)
     payload = {
         "message": message,
         "severity": severity,
         "frame_id": frame_id,
         "timestamp": timestamp,
-        "audio_ready": bool(audio_pcm_b64),
-        "audio_b64": audio_b64
+        "audio_ready": bool(audio_pcm_b64)
     }
     feedback_ref.set(payload)
 
-    # 2. Write dedicated PCM audio node for ESP32 speaker
-    if audio_pcm_b64:
+    # 2. Write dedicated audio payloads node
+    if audio_pcm_b64 or audio_b64:
         audio_ref = db.reference("/emboni/feedback/audio")
         audio_ref.set({
             "pcm_b64": audio_pcm_b64,
+            "mp3_b64": audio_b64,
             "timestamp": timestamp
         })
+
 

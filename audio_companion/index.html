@@ -590,24 +590,35 @@
         });
 
         // Listen for live feedback updates
-        feedbackRef.on('value', (snapshot) => {
+        feedbackRef.on('value', async (snapshot) => {
             const data = snapshot.val();
             if (!data) return;
 
             const message  = data.message || "";
             const severity = data.severity || "low";
-            const audioB64 = data.audio_b64 || "";
             const ts       = data.timestamp || "";
 
             if (ts !== lastSeenTS && message.length > 0) {
-                lastSeenTS   = ts;
-                lastMessage  = message;
-                lastAudioB64 = audioB64;
+                lastSeenTS  = ts;
+                lastMessage = message;
 
                 updateUI(message, severity, ts);
+
+                // Fetch dedicated MP3 audio if available
+                let audioB64 = data.audio_b64 || "";
+                if (!audioB64 && data.audio_ready) {
+                    try {
+                        const audioSnap = await db.ref('/emboni/feedback/audio/mp3_b64').once('value');
+                        audioB64 = audioSnap.val() || "";
+                    } catch (e) {
+                        console.warn("Could not fetch MP3 payload:", e);
+                    }
+                }
+                lastAudioB64 = audioB64;
                 playFeedbackAudio(message, audioB64, severity);
             }
         });
     </script>
+
 </body>
 </html>

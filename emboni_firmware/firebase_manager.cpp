@@ -59,17 +59,17 @@ bool firebase_init() {
     Firebase.reconnectWiFi(true);
 
     // Configure BearSSL SSL buffers:
-    // 1. fbdo_push: 16384 bytes RX to fit maximum standard TLS 1.2/1.3 record fragments
-    fbdo_push.setBSSLBufferSize(16384, 4096);
+    // Standard RFC 5246 TLS record fragment maximum is 16384 bytes.
+    // Setting 16384 RX buffer ensures zero SSL record overflow or closed connection errors.
+    fbdo_push.setBSSLBufferSize(16384, 2048);
     fbdo_push.setResponseSize(16384);
 
-    // 2. fbdo_poll: Dedicated lightweight handle for polling feedback metadata (~150 bytes)
-    fbdo_poll.setBSSLBufferSize(4096, 512);
-    fbdo_poll.setResponseSize(4096);
+    fbdo_poll.setBSSLBufferSize(16384, 2048);
+    fbdo_poll.setResponseSize(16384);
 
-    // 3. fbdo_audio: Dedicated large handle in PSRAM for fetching 8-bit PCM audio (~10-25KB)
-    fbdo_audio.setBSSLBufferSize(32768, 4096);
+    fbdo_audio.setBSSLBufferSize(16384, 2048);
     fbdo_audio.setResponseSize(32768);
+
 
     Serial.print("[FIREBASE] Connecting to Realtime Database");
     unsigned long t0 = millis();
