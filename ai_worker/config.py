@@ -10,7 +10,7 @@ FIREBASE_DATABASE_URL = os.getenv("FIREBASE_DATABASE_URL", "https://esp32s3-a876
 SERVICE_ACCOUNT_FILE  = os.getenv("SERVICE_ACCOUNT_FILE", os.path.join(os.path.dirname(__file__), "serviceAccountKey.json"))
 
 # Worker Settings
-POLL_INTERVAL_SECONDS = int(os.getenv("POLL_INTERVAL_SECONDS", "3"))
+POLL_INTERVAL_SECONDS = float(os.getenv("POLL_INTERVAL_SECONDS", "0.5"))
 RTDB_CAMERA_PATH      = os.getenv("RTDB_CAMERA_PATH", "/emboni/camera")
 RTDB_FEEDBACK_PATH    = os.getenv("RTDB_FEEDBACK_PATH", "/emboni/feedback/latest")
 

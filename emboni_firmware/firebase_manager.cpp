@@ -6,10 +6,12 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  FirebaseESP32 objects (Mobizt library)
-//  Dedicated handles for push operations vs feedback polling to prevent SSL collisions
+//  Dedicated handles for push operations, feedback polling, and audio fetches
+//  to prevent SSL socket collisions and buffer overflow errors.
 // ─────────────────────────────────────────────────────────────────────────────
 static FirebaseData   fbdo_push;
 static FirebaseData   fbdo_poll;
+static FirebaseData   fbdo_audio;
 static FirebaseConfig fb_config;
 static FirebaseAuth   fb_auth;
 
@@ -57,13 +59,17 @@ bool firebase_init() {
     Firebase.reconnectWiFi(true);
 
     // Configure BearSSL SSL buffers:
-    // fbdo_push: Set 16384 bytes RX to fit maximum standard TLS 1.2/1.3 record fragments (RFC 5246/8446)
+    // 1. fbdo_push: 16384 bytes RX to fit maximum standard TLS 1.2/1.3 record fragments
     fbdo_push.setBSSLBufferSize(16384, 4096);
     fbdo_push.setResponseSize(16384);
 
-    // fbdo_poll: Dedicated lightweight handle for polling feedback without SSL socket collisions
+    // 2. fbdo_poll: Dedicated lightweight handle for polling feedback metadata (~150 bytes)
     fbdo_poll.setBSSLBufferSize(4096, 512);
     fbdo_poll.setResponseSize(4096);
+
+    // 3. fbdo_audio: Dedicated large handle in PSRAM for fetching 8-bit PCM audio (~10-25KB)
+    fbdo_audio.setBSSLBufferSize(32768, 4096);
+    fbdo_audio.setResponseSize(32768);
 
     Serial.print("[FIREBASE] Connecting to Realtime Database");
     unsigned long t0 = millis();
@@ -96,14 +102,12 @@ void firebase_push_sensor(const SensorData& data) {
 
     FirebaseJson json;
     json.set("distance_mm",      data.distance_mm);
-    json.set("motion_detected",  data.motion_detected);
     json.set("alert_level",      risk_level_name(data.risk_level));
     json.set("timestamp",        (int)(millis() / 1000));
 
     if (Firebase.setJSON(fbdo_push, "/emboni/sensor_data", json)) {
-        Serial.printf("[FIREBASE] Sensor pushed — dist:%dmm motion:%s level:%s\n",
+        Serial.printf("[FIREBASE] Sensor pushed — dist:%dmm level:%s\n",
                       data.distance_mm,
-                      data.motion_detected ? "YES" : "no",
                       risk_level_name(data.risk_level));
     } else {
         Serial.printf("[FIREBASE] Sensor push FAILED: %s\n", fbdo_push.errorReason().c_str());
@@ -117,11 +121,6 @@ String firebase_make_frame_id() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Push camera frame to Firebase.
-//
-//  Strategy: JPEG bytes are base64-encoded and stored in RTDB under
-//  /emboni/camera/latest_frame_b64. The Python AI worker reads this field,
-//  decodes, and processes. Frame metadata (ID + timestamp) is stored separately
-//  so the worker can detect new frames by watching /emboni/camera/frame_id.
 // ─────────────────────────────────────────────────────────────────────────────
 String firebase_push_frame(camera_fb_t* fb, int distance_mm) {
     if (!Firebase.ready() || !fb) return "";
@@ -176,11 +175,11 @@ void firebase_push_device_state(const char* state) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 FeedbackData firebase_poll_feedback() {
-    FeedbackData result = { "", "", "", false };
+    FeedbackData result = { "", "", "", false, false };
     if (!Firebase.ready()) return result;
 
     if (!Firebase.getJSON(fbdo_poll, "/emboni/feedback/latest")) {
-        // No feedback yet — not an error
+        // No feedback yet or network glitch — not a fatal error
         return result;
     }
 
@@ -188,18 +187,74 @@ FeedbackData firebase_poll_feedback() {
     FirebaseJsonData jd;
     json.setJsonData(fbdo_poll.jsonString());
 
-    json.get(jd, "message");  if (jd.success) result.message  = jd.stringValue;
-    json.get(jd, "severity"); if (jd.success) result.severity = jd.stringValue;
-    json.get(jd, "frame_id"); if (jd.success) result.frame_id = jd.stringValue;
+    json.get(jd, "message");     if (jd.success) result.message     = jd.stringValue;
+    json.get(jd, "severity");    if (jd.success) result.severity    = jd.stringValue;
+    json.get(jd, "frame_id");    if (jd.success) result.frame_id    = jd.stringValue;
+    json.get(jd, "audio_ready"); if (jd.success) result.audio_ready = jd.boolValue;
     json.get(jd, "timestamp");
     String ts = jd.success ? jd.stringValue : "";
 
     if (ts != _last_feedback_ts && result.message.length() > 0) {
         result.is_new      = true;
         _last_feedback_ts  = ts;
-        Serial.printf("[FIREBASE] New feedback: \"%s\" [%s]\n",
-                      result.message.c_str(), result.severity.c_str());
+        Serial.printf("[FIREBASE] New feedback: \"%s\" [%s] (Audio ready: %s)\n",
+                      result.message.c_str(), result.severity.c_str(),
+                      result.audio_ready ? "YES" : "no");
     }
 
     return result;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Fetch 8-bit PCM audio from /emboni/feedback/audio/pcm_b64.
+//  Allocates decoded PCM byte array in PSRAM. Caller must call free() after use.
+// ─────────────────────────────────────────────────────────────────────────────
+uint8_t* firebase_fetch_audio(size_t* out_len) {
+    if (out_len) *out_len = 0;
+    if (!Firebase.ready()) return nullptr;
+
+    Serial.println("[FIREBASE] Fetching speech audio payload...");
+    if (!Firebase.getString(fbdo_audio, "/emboni/feedback/audio/pcm_b64")) {
+        Serial.printf("[FIREBASE] Audio fetch FAILED: %s\n", fbdo_audio.errorReason().c_str());
+        return nullptr;
+    }
+
+    String b64 = fbdo_audio.stringData();
+    if (b64.length() == 0) {
+        Serial.println("[FIREBASE] Audio payload was empty.");
+        return nullptr;
+    }
+
+    size_t max_pcm_len = (b64.length() * 3) / 4 + 4;
+    uint8_t* pcm_buf = nullptr;
+
+    if (psramFound()) {
+        pcm_buf = (uint8_t*)ps_malloc(max_pcm_len);
+    }
+    if (!pcm_buf) {
+        pcm_buf = (uint8_t*)malloc(max_pcm_len);
+    }
+
+    if (!pcm_buf) {
+        Serial.println("[FIREBASE] Audio decode FAILED: out of memory.");
+        return nullptr;
+    }
+
+    size_t decoded_len = 0;
+    int err = mbedtls_base64_decode(
+        pcm_buf, max_pcm_len, &decoded_len,
+        (const unsigned char*)b64.c_str(), b64.length()
+    );
+
+    if (err != 0 || decoded_len == 0) {
+        Serial.printf("[FIREBASE] Base64 audio decode error: %d\n", err);
+        free(pcm_buf);
+        return nullptr;
+    }
+
+    if (out_len) *out_len = decoded_len;
+    Serial.printf("[FIREBASE] Audio payload ready: %zu PCM samples (%0.2fs speech).\n",
+                  decoded_len, (float)decoded_len / SPEAKER_SAMPLE_RATE);
+    return pcm_buf;
+}
+

@@ -5,31 +5,38 @@
 //  SYSTEM TIMING (milliseconds)
 // ─────────────────────────────────────────────
 #define SERIAL_BAUD_RATE            115200
-#define SENSOR_READ_INTERVAL_MS     2000   // Read VL53L0X + PIR every 2s
-#define CAMERA_CAPTURE_INTERVAL_MS  5000   // Capture frame every 5s while ACTIVE
-#define FIREBASE_PUSH_INTERVAL_MS   3000   // Push sensor data to Firebase every 3s
-#define FIREBASE_POLL_INTERVAL_MS   3500   // Poll /feedback/latest every 3.5s
+#define SENSOR_READ_INTERVAL_MS     100    // Fast 10Hz local ToF loop for instant physical reflex
+#define CAMERA_CAPTURE_INTERVAL_MS  2500   // Capture frame every 2.5s while ACTIVE
+#define FIREBASE_PUSH_INTERVAL_MS   2000   // Push sensor telemetry every 2s
+#define FIREBASE_POLL_INTERVAL_MS   800    // Poll feedback metadata every 800ms
 #define VOICE_COMMAND_TIMEOUT_MS    5000   // Wait 5s for command after wake
 
 // ─────────────────────────────────────────────
 //  HARDWARE PINS
 // ─────────────────────────────────────────────
-#define BUZZER_PIN  3   // D2 = GPIO 3 — Active buzzer
-#define PIR_PIN     2   // D1 = GPIO 2 — PIR motion sensor OUT
+#define SPEAKER_PIN   2   // D1 = GPIO 2 — Transistor-driven phone speaker (PWM audio / chimes)
+#define BUZZER_PIN    3   // D2 = GPIO 3 — Active buzzer (+)
+#define VIBRATOR_PIN  4   // D3 = GPIO 4 — Transistor-driven coin vibration motor
 
 // Microphone — PDM (I2S)
 #define MIC_PDM_CLK_PIN  42   // PDM Clock (I2S WS)
 #define MIC_PDM_DIN_PIN  41   // PDM Data In
 
-// VL53L0X uses Wire (I2C) on D4=GPIO5 (SDA) / D5=GPIO6 (SCL) — default Wire pins
+// VL53L0X Time-of-Flight sensor uses Wire (I2C) on D4=GPIO5 (SDA) / D5=GPIO6 (SCL)
+
+// ─────────────────────────────────────────────
+//  SPEAKER & AUDIO SETTINGS
+// ─────────────────────────────────────────────
+#define SPEAKER_LEDC_CHANNEL 0
+#define SPEAKER_LEDC_TIMER   LEDC_TIMER_0
+#define SPEAKER_SAMPLE_RATE  8000   // 8kHz 8-bit mono PCM speech
 
 // ─────────────────────────────────────────────
 //  CAMERA SETTINGS
 // ─────────────────────────────────────────────
 #define CAMERA_XCLK_FREQ_HZ  20000000
-#define CAMERA_JPEG_QUALITY  15        // Lower = better quality (range 0–63) (15 = ~2.5KB, fast upload)
-// FRAMESIZE_QVGA = 320x240 — good balance: ~15KB JPEG, fast upload
-#define CAMERA_FRAME_SIZE    FRAMESIZE_QVGA
+#define CAMERA_JPEG_QUALITY  15        // Lower = better quality (range 0–63)
+#define CAMERA_FRAME_SIZE    FRAMESIZE_QVGA // 320x240 (~15KB JPEG)
 
 // ─────────────────────────────────────────────
 //  MICROPHONE SETTINGS
@@ -42,20 +49,16 @@
 // ─────────────────────────────────────────────
 //  VOICE DETECTION THRESHOLDS
 // ─────────────────────────────────────────────
-// RMS energy threshold to detect a loud sound (wake trigger).
-// Tune this value: increase if false triggers, decrease if misses.
 #define VOICE_ENERGY_WAKE_THRESHOLD   250
-// How many consecutive loud frames needed to confirm wake (1 = instant clap detection)
 #define VOICE_WAKE_CONFIRM_FRAMES     1
-// After wake, how many samples to record for command audio buffer
 #define VOICE_CMD_BUFFER_SAMPLES      (MIC_SAMPLE_RATE * 2)  // 2 seconds
 
 // ─────────────────────────────────────────────
 //  DISTANCE RISK THRESHOLDS (millimeters)
 // ─────────────────────────────────────────────
-#define DISTANCE_DANGER_MM   500    // < 50cm  → DANGER
-#define DISTANCE_WARNING_MM  1000   // < 100cm → WARNING
-#define DISTANCE_CAUTION_MM  2000   // < 200cm → CAUTION
+#define DISTANCE_DANGER_MM   500    // < 50cm  → DANGER  (strong vibration + alarm tone)
+#define DISTANCE_WARNING_MM  1000   // < 100cm → WARNING (pulsed vibration + warning beep)
+#define DISTANCE_CAUTION_MM  2000   // < 200cm → CAUTION (gentle tactile alert)
 // ≥ 200cm → CLEAR
 
 // ─────────────────────────────────────────────
@@ -83,3 +86,4 @@ typedef enum {
 } VoiceCommand;
 
 #endif  // COMPONENT_RULES_H
+

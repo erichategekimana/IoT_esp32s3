@@ -32,12 +32,12 @@ from ai_worker.firebase_client import (
     get_latest_distance,
     write_feedback
 )
-from ai_worker.audio_tts import generate_tts_b64
+from ai_worker.audio_tts import generate_tts_bundle
 from ai_worker.providers import get_vision_provider
 
 
 def run_worker():
-    """Main polling loop orchestrator."""
+    """Main polling loop orchestrator — designed for 24/7 resilient operation."""
     print(f"\n[WORKER] Initializing AI Provider ({AI_PROVIDER.upper()})...")
     provider = get_vision_provider(
         provider_name=AI_PROVIDER,
@@ -50,11 +50,14 @@ def run_worker():
     last_frame_id = None
     print(f"\n[WORKER] Polling Firebase every {POLL_INTERVAL_SECONDS}s. Waiting for frames...\n")
 
+    consecutive_errors = 0
+
     while True:
         try:
             camera_data = fetch_latest_camera_data()
 
-            if camera_data is None:
+            # If no data or invalid payload, cleanly wait for next cycle
+            if not isinstance(camera_data, dict):
                 time.sleep(POLL_INTERVAL_SECONDS)
                 continue
 
@@ -66,7 +69,7 @@ def run_worker():
             if distance_mm is None or distance_mm < 0:
                 distance_mm = get_latest_distance()
 
-            # Only process if this is a new frame
+            # Only process when a genuinely NEW frame arrives
             if frame_id and frame_id != last_frame_id and b64:
                 dist_info = f" (dist:{distance_mm}mm)" if distance_mm > 0 else ""
                 print(f"[WORKER] New frame detected: {frame_id}{dist_info}")
@@ -79,8 +82,8 @@ def run_worker():
                 # Analyze scene using active provider
                 result = provider.analyze(img, distance_mm=distance_mm)
                 
-                # Generate spoken MP3 Base64 audio string
-                audio_b64 = generate_tts_b64(result["message"])
+                # Generate spoken MP3 and 8kHz PCM audio bundle
+                mp3_b64, pcm_b64 = generate_tts_bundle(result["message"])
 
                 # Write feedback back to Firebase RTDB
                 write_feedback(
@@ -88,15 +91,26 @@ def run_worker():
                     severity=result["severity"],
                     frame_id=frame_id,
                     timestamp=str(int(time.time())),
-                    audio_b64=audio_b64
+                    audio_b64=mp3_b64,
+                    audio_pcm_b64=pcm_b64
                 )
 
-                audio_status = " (Audio TTS ready)" if audio_b64 else ""
+                audio_status = f" (Audio MP3: {len(mp3_b64)}b, PCM: {len(pcm_b64)}b)" if pcm_b64 else ""
                 print(f"[WORKER] Feedback written → \"{result['message']}\" [{result['severity']}]" + audio_status)
 
+            # Reset error counter on successful cycle
+            consecutive_errors = 0
+
+        except KeyboardInterrupt:
+            print("\n[WORKER] Received exit signal. Shutting down gracefully...")
+            break
         except Exception as e:
-            print(f"[WORKER] ERROR: {e}")
-            traceback.print_exc()
+            consecutive_errors += 1
+            print(f"[WORKER] Non-fatal error ({consecutive_errors}): {e}")
+            # If network drops, wait slightly longer before retrying to avoid spamming
+            retry_delay = min(POLL_INTERVAL_SECONDS * (1 + consecutive_errors), 5.0)
+            time.sleep(retry_delay)
+            continue
 
         time.sleep(POLL_INTERVAL_SECONDS)
 
@@ -106,3 +120,4 @@ if __name__ == "__main__":
     print("║      E-Mboni Modular AI Vision Worker Active        ║")
     print("╚══════════════════════════════════════════════════════╝")
     run_worker()
+

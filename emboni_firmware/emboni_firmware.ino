@@ -4,7 +4,13 @@
  * Main sketch: setup() + non-blocking loop() state machine
  *
  * Hardware: Seeed Studio XIAO ESP32-S3 Sense
- * IDE: Arduino IDE
+ * Peripherals:
+ *   - D1 (GPIO 2): Speaker (LEDC High-Speed PWM Audio + Chimes)
+ *   - D2 (GPIO 3): Buzzer (+)
+ *   - D3 (GPIO 4): Vibrator (Haptic Motor)
+ *   - D4 (GPIO 5): VL53L0X SDA (I2C)
+ *   - D5 (GPIO 6): VL53L0X SCL (I2C)
+ *
  * Author: E-Mboni Project
  */
 
@@ -13,6 +19,8 @@
 
 #include "component_rules.h"
 #include "buzzer_manager.h"
+#include "vibrator_manager.h"
+#include "speaker_manager.h"
 #include "sensor_manager.h"
 #include "camera_manager.h"
 #include "mic_manager.h"
@@ -33,7 +41,7 @@ static uint32_t last_firebase_push  = 0;
 static uint32_t last_feedback_poll  = 0;
 
 // Last sensor reading (used for capture trigger decision)
-static SensorData last_sensor       = { -1, false, RISK_UNKNOWN, false };
+static SensorData last_sensor       = { -1, RISK_UNKNOWN, false };
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  WIFI CONNECT
@@ -80,36 +88,45 @@ void setup() {
     unsigned long t = millis();
     while (!Serial && (millis() - t < 3000));
 
-    Serial.println("\n╔═══════════════════════════════╗");
-    Serial.println("║   E-Mboni Device Starting...  ║");
-    Serial.println("╚═══════════════════════════════╝");
+    Serial.println("\n╔═══════════════════════════════════════════════╗");
+    Serial.println("║   E-Mboni Assistive Navigation Starting...    ║");
+    Serial.println("╚═══════════════════════════════════════════════╝");
 
+    // Initialize all actuators
     buzzer_init();
+    vibrator_init();
+    speaker_init();
+
+    // Boot chime & dual haptic pulse
+    speaker_boot_chime();
+    vibrator_confirm();
 
     // 1. Wi-Fi
     wifi_connect();
 
     // 2. Firebase
     if (!firebase_init()) {
-        Serial.println("[BOOT] Firebase failed — continuing without cloud.");
+        Serial.println("[BOOT] Firebase failed — continuing in offline sensor mode.");
     }
 
     // 3. Camera
     if (!camera_init()) {
-        Serial.println("[BOOT] Camera failed — frames disabled.");
+        Serial.println("[BOOT] Camera failed — visual frames disabled.");
     }
 
-    // 4. Sensors
+    // 4. Sensors (VL53L0X Time-of-Flight)
     if (!sensor_init()) {
-        Serial.println("[BOOT] Sensor init failed — distance disabled.");
+        Serial.println("[BOOT] VL53L0X init failed — distance telemetry disabled.");
     }
 
-    // 5. Boot complete signal — auto-start ACTIVE mode directly
-    buzzer_active();  // 3 fast beeps
+    // 5. Ready notification: rising melodic ping + fast triple beep + haptic pulse
+    speaker_ready_chime();
+    buzzer_active();
+    vibrator_ready();
     set_state(STATE_ACTIVE);
 
-    Serial.println("[BOOT] E-Mboni ready and ACTIVE. Automatic operation started.");
-    Serial.println("────────────────────────────────────────");
+    Serial.println("[BOOT] E-Mboni ready & ACTIVE. Real-time safety engine running.");
+    Serial.println("───────────────────────────────────────────────────────────────");
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -118,36 +135,43 @@ void setup() {
 void loop() {
     uint32_t now = millis();
 
-    // ── ACTIVE state operations (Automatic continuous loop) ───────────────────
-
-    // ── 2. ACTIVE state operations ───────────────────────────────────────────
+    // ── ACTIVE State Operations (Continuous real-time loop) ───────────────────
     if (device_state == STATE_ACTIVE) {
 
-        // 2a. Read sensors
+        // ── 1. TIER 1: Instant Local Reflex Loop (100ms / 10 Hz) ───────────────
+        // High-speed Time-of-Flight ranging for instant physical obstacle avoidance
         if ((now - last_sensor_read) >= SENSOR_READ_INTERVAL_MS) {
             last_sensor_read = now;
             last_sensor      = sensor_read();
 
-            Serial.printf("[SENSOR] dist:%dmm motion:%s level:%s\n",
-                          last_sensor.distance_mm,
-                          last_sensor.motion_detected ? "YES" : "no",
-                          risk_level_name(last_sensor.risk_level));
+            if (last_sensor.valid) {
+                // Instant local hardware reflex based on proximity risk
+                switch (last_sensor.risk_level) {
+                    case RISK_DANGER:
+                        Serial.printf("[REFLEX] DANGER! Obstacle at %d mm -> Immediate Vibration + Buzzer\n", last_sensor.distance_mm);
+                        vibrator_danger();
+                        buzzer_danger();
+                        break;
+                    case RISK_WARNING:
+                        Serial.printf("[REFLEX] WARNING! Obstacle at %d mm -> Warning Pulse\n", last_sensor.distance_mm);
+                        vibrator_warning();
+                        buzzer_warning();
+                        break;
+                    case RISK_CAUTION:
+                        vibrator_caution();
+                        break;
+                    default:
+                        break;
+                }
 
-            // Fire buzzer based on risk
-            switch (last_sensor.risk_level) {
-                case RISK_CAUTION: buzzer_caution(); break;
-                case RISK_WARNING: buzzer_warning(); break;
-                case RISK_DANGER:  buzzer_danger();  break;
-                default: break;
-            }
-
-            // Immediate capture on serious event
-            if (sensor_should_capture(last_sensor)) {
-                last_camera_capture = 0;  // Force capture on next camera block
+                // Trigger an immediate visual frame upload if an obstacle enters danger zone
+                if (sensor_should_capture(last_sensor)) {
+                    last_camera_capture = 0;  // Force camera capture without waiting
+                }
             }
         }
 
-        // 2b. Push sensor data to Firebase
+        // ── 2. Push Sensor Telemetry to Firebase (every 2s) ────────────────────
         if ((now - last_firebase_push) >= FIREBASE_PUSH_INTERVAL_MS) {
             last_firebase_push = now;
             if (last_sensor.valid) {
@@ -155,7 +179,7 @@ void loop() {
             }
         }
 
-        // 2c. Camera capture + push
+        // ── 3. Camera Frame Capture & Cloud Push (every 2.5s) ──────────────────
         if ((now - last_camera_capture) >= CAMERA_CAPTURE_INTERVAL_MS) {
             last_camera_capture = now;
             camera_fb_t* fb = camera_capture();
@@ -163,29 +187,51 @@ void loop() {
                 String fid = firebase_push_frame(fb, last_sensor.distance_mm);
                 camera_release(fb);
                 if (fid.length() > 0) {
-                    Serial.printf("[CAMERA] Frame ID: %s pushed to Firebase.\n", fid.c_str());
+                    Serial.printf("[CAMERA] Frame ID: %s uploaded to Firebase.\n", fid.c_str());
                 }
             }
         }
 
-        // 2d. Poll Firebase feedback from AI worker
+        // ── 4. TIER 2: Poll AI Feedback & Play Speech via Speaker (every 800ms) ───
         if ((now - last_feedback_poll) >= FIREBASE_POLL_INTERVAL_MS) {
             last_feedback_poll = now;
             FeedbackData fb_data = firebase_poll_feedback();
+
             if (fb_data.is_new) {
-                Serial.printf("[FEEDBACK] \"%s\" [%s]\n",
+                Serial.printf("\n═══════════════════════════════════════════════\n");
+                Serial.printf("[AI FEEDBACK] \"%s\" [Severity: %s]\n",
                               fb_data.message.c_str(), fb_data.severity.c_str());
-                buzzer_feedback(fb_data.severity);
+                Serial.printf("═══════════════════════════════════════════════\n");
+
+                // Trigger coordinated tactile feedback
+                vibrator_alert(fb_data.severity);
+
+                // Fetch and play spoken audio directly on the transistor speaker (D1)
+                if (fb_data.audio_ready) {
+                    size_t pcm_len = 0;
+                    uint8_t* pcm_buf = firebase_fetch_audio(&pcm_len);
+
+                    if (pcm_buf && pcm_len > 0) {
+                        // Modulate 8kHz PCM directly to speaker pin D1
+                        speaker_play_pcm(pcm_buf, pcm_len, SPEAKER_SAMPLE_RATE);
+                        
+                        // Immediately free memory from PSRAM/Heap to prevent storage buildup
+                        free(pcm_buf);
+                    } else {
+                        // Fallback beep if audio packet had an issue
+                        buzzer_feedback(fb_data.severity);
+                    }
+                } else {
+                    buzzer_feedback(fb_data.severity);
+                }
             }
         }
     }
 
-    // ── 3. State change sync ─────────────────────────────────────────────────
-    // (handled inside set_state — already pushed to Firebase)
-
-    // ── 4. WiFi watchdog ─────────────────────────────────────────────────────
+    // ── 5. WiFi Watchdog ──────────────────────────────────────────────────────
     if (WiFi.status() != WL_CONNECTED) {
         Serial.println("[WIFI] Disconnected — reconnecting...");
         wifi_connect();
     }
 }
+

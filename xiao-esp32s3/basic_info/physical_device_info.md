@@ -26,19 +26,20 @@ This document provides physical device details, component pin mappings, camera s
 
 | Component | Function / Signal | Board Pin | ESP32-S3 GPIO | Pin Mode | Description |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **PIR Motion Sensor** | Motion Output (OUT) | `D1` | `GPIO 2` | `INPUT` | High when motion detected, Low when clear |
-| **Active Buzzer** | Audio Alert (+) | `D2` | `GPIO 3` | `OUTPUT` | High activates audible buzzer beep |
-| **VL53L0X Distance** | I2C Serial Data (SDA) | `D4` | `GPIO 5` | `I2C` | I2C Data line for distance measurement |
-| **VL53L0X Distance** | I2C Serial Clock (SCL) | `D5` | `GPIO 6` | `I2C` | I2C Clock line for distance measurement |
+| **Transistor Speaker** | Audio / Voice Speech (PWM) | `D1` | `GPIO 2` | `OUTPUT` | 64kHz LEDC PWM Audio + Musical Chimes |
+| **Active Buzzer** | Audio Alert (+) | `D2` | `GPIO 3` | `OUTPUT` | Fast audible warning and hazard beeps |
+| **Vibration Motor** | Tactile / Haptic Feedback | `D3` | `GPIO 4` | `OUTPUT` | Transistor-driven tactile vibration pulses |
+| **VL53L0X Time-of-Flight** | I2C Serial Data (SDA) | `D4` | `GPIO 5` | `I2C` | High-speed I2C Data for distance measurement |
+| **VL53L0X Time-of-Flight** | I2C Serial Clock (SCL) | `D5` | `GPIO 6` | `I2C` | High-speed I2C Clock for distance measurement |
 
 ### Full XIAO ESP32-S3 Pinout Reference
 
 | Header Pin | ESP32-S3 GPIO | Default Alternate Functions | Project Usage |
 | :--- | :--- | :--- | :--- |
 | `D0` | GPIO 1 | ADC1_CH0 / PWM | General IO / Analog |
-| `D1` | GPIO 2 | ADC1_CH1 / PWM | **PIR Motion Sensor** |
+| `D1` | GPIO 2 | ADC1_CH1 / PWM | **Speaker (LEDC PWM Audio / Speech)** |
 | `D2` | GPIO 3 | ADC1_CH2 / PWM | **Active Buzzer** |
-| `D3` | GPIO 4 | ADC1_CH3 / PWM | General IO / Analog |
+| `D3` | GPIO 4 | ADC1_CH3 / PWM | **Vibration Motor (Haptic Alert)** |
 | `D4` | GPIO 5 | ADC1_CH4 / I2C SDA | **VL53L0X Distance Sensor (SDA)** |
 | `D5` | GPIO 6 | ADC1_CH5 / I2C SCL | **VL53L0X Distance Sensor (SCL)** |
 | `D6` | GPIO 43 | UART TX (Serial) | Serial Communication / Debug |
