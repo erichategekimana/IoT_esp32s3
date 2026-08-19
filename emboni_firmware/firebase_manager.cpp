@@ -68,7 +68,8 @@ bool firebase_init() {
     fbdo_poll.setResponseSize(16384);
 
     fbdo_audio.setBSSLBufferSize(16384, 2048);
-    fbdo_audio.setResponseSize(32768);
+    fbdo_audio.setResponseSize(65536);
+
 
 
     Serial.print("[FIREBASE] Connecting to Realtime Database");

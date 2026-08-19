@@ -101,38 +101,38 @@ void speaker_alert_tone() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  PLAY RAW 8-BIT UNSIGNED MONO PCM SPEECH (LEDC PWM Modulation + Volume Boost)
+//  PLAY RAW 8-BIT UNSIGNED MONO PCM SPEECH (16kHz High-Fidelity 128kHz PWM Engine)
 // ─────────────────────────────────────────────────────────────────────────────
 void speaker_play_pcm(const uint8_t* pcm_data, size_t length, uint32_t sample_rate) {
     if (!pcm_data || length == 0) return;
 
-    Serial.printf("[SPEAKER] Playing speech audio (%zu bytes @ %u Hz)...\n", length, sample_rate);
+    Serial.printf("[SPEAKER] Playing high-fidelity speech audio (%zu bytes @ %u Hz)...\n", length, sample_rate);
 
-    // Reset LEDC to 64kHz carrier for smooth analog reconstruction
-    ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_0, 64000);
+    // Set high-speed 128kHz carrier frequency (8x oversampling over 16kHz to eliminate PWM aliasing noise)
+    ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_0, 128000);
 
-    uint32_t sample_period_us = 1000000 / sample_rate; // e.g. 125 us for 8000 Hz
-    int64_t next_sample_time = esp_timer_get_time();
+    // Exact 64-bit microsecond clock synchronization
+    int64_t start_time_us = esp_timer_get_time();
 
     for (size_t i = 0; i < length; i++) {
-        // Expand dynamic range deviation around 128 midpoint for maximum acoustic output
-        int16_t dev = (int16_t)pcm_data[i] - 128;
-        int16_t boosted = 128 + (dev * 5 / 4);
-        uint8_t sample = (uint8_t)(boosted < 0 ? 0 : (boosted > 255 ? 255 : boosted));
+        uint8_t sample = pcm_data[i];
 
-        // Modulate PWM duty cycle directly with the audio sample value (0-255)
+        // Modulate 128kHz PWM duty cycle directly with audio sample (0-255)
         ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, sample);
         ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 
-        next_sample_time += sample_period_us;
-        int64_t wait_us = next_sample_time - esp_timer_get_time();
+        // Exact integer microsecond target calculation (zero float jitter)
+        int64_t target_us = start_time_us + ((int64_t)(i + 1) * 1000000LL) / (int64_t)sample_rate;
+        int64_t wait_us = target_us - esp_timer_get_time();
         if (wait_us > 0) {
             delayMicroseconds((uint32_t)wait_us);
         }
     }
 
-    // Thermal safety: Immediately stop PWM and hold pin LOW (0V DC)
+    // Thermal safety: Immediately stop PWM and lock pin strictly to 0V LOW
     speaker_stop();
     Serial.println("[SPEAKER] Speech playback completed.");
 }
+
+
 

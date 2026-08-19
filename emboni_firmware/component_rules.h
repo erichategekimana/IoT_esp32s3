@@ -29,7 +29,8 @@
 // ─────────────────────────────────────────────
 #define SPEAKER_LEDC_CHANNEL 0
 #define SPEAKER_LEDC_TIMER   LEDC_TIMER_0
-#define SPEAKER_SAMPLE_RATE  8000   // 8kHz 8-bit mono PCM speech
+#define SPEAKER_SAMPLE_RATE  16000  // 16kHz High-Fidelity 8-bit mono PCM speech
+
 
 // ─────────────────────────────────────────────
 //  VIBRATOR PWM & POWER SETTINGS

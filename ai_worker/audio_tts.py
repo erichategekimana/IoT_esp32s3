@@ -21,14 +21,28 @@ def generate_tts_bundle(text: str) -> tuple[str, str]:
         # 1. MP3 Base64 for Web Companion
         mp3_b64 = f"data:audio/mp3;base64,{base64.b64encode(mp3_bytes).decode('utf-8')}"
 
-        # 2. Voice-Optimized 8-bit 8000 Hz Mono PCM with speech bandpass & dynamic volume boost
-        # Highpass (250Hz) removes inaudible bass draining phone speaker coil;
-        # Compand + Volume boost + Peak Limiter pushes speech amplitude to full 0-255 dynamic range.
+        # 2. Voice-Optimized 16-bit to 8-bit 16,000 Hz Mono PCM with crystal treble clarity
+        # - atempo=1.15: Fast, crisp assistive navigation cadence
+        # - highpass=320: Removes low-frequency mud that causes miniature speaker cones to wobble/distort
+        # - lowpass=7500: Opens the full 7.5 kHz acoustic bandwidth (restores crisp "s", "t", "th", "ch" sounds)
+        # - treble=g=6:f=4000: High-shelf treble boost for razor-sharp consonant definition
+        # - compand + volume=2.8: Maximizes acoustic loudness without clipping distortion
+        filter_str = (
+            'silenceremove=1:0:-40dB,'
+            'atempo=1.15,'
+            'highpass=f=320,'
+            'lowpass=f=7500,'
+            'treble=g=6:f=4000,'
+            'compand=attacks=0.01:decays=0.05:points=-50/-40|-20/-2|0/0,'
+            'volume=2.8,'
+            'alimiter=limit=0.98'
+        )
+
         proc = subprocess.Popen(
             [
                 'ffmpeg', '-y', '-i', 'pipe:0',
-                '-af', 'silenceremove=1:0:-40dB,highpass=f=250,lowpass=f=3600,compand=attacks=0.01:decays=0.08:points=-50/-50|-25/-5|0/0,volume=2.5,alimiter=limit=0.99',
-                '-f', 'u8', '-ar', '8000', '-ac', '1',
+                '-af', filter_str,
+                '-f', 'u8', '-ar', '16000', '-ac', '1',
                 'pipe:1'
             ],
             stdin=subprocess.PIPE,
@@ -42,5 +56,7 @@ def generate_tts_bundle(text: str) -> tuple[str, str]:
     except Exception as e:
         print(f"[TTS] ERROR generating audio bundle: {e}")
         return "", ""
+
+
 
 
