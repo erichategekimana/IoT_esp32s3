@@ -24,12 +24,12 @@ void buzzer_caution() { buzzer_beep(1, 150, 0); }           // 1× short
 void buzzer_warning() { buzzer_beep(2, 200, 150); }         // 2× medium
 
 void buzzer_danger() {
-    // 8 rapid pulses — immediate stop signal
-    for (int i = 0; i < 8; i++) {
+    // 5 rapid pulses — immediate stop signal
+    for (int i = 0; i < 5; i++) {
         digitalWrite(BUZZER_PIN, HIGH);
-        delay(70);
-        digitalWrite(BUZZER_PIN, LOW);
         delay(50);
+        digitalWrite(BUZZER_PIN, LOW);
+        delay(40);
     }
 }
 

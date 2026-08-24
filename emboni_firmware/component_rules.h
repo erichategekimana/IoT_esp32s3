@@ -5,7 +5,7 @@
 //  SYSTEM TIMING (milliseconds)
 // ─────────────────────────────────────────────
 #define SERIAL_BAUD_RATE            115200
-#define SENSOR_READ_INTERVAL_MS     100    // Fast 10Hz local ToF loop for instant physical reflex
+#define SENSOR_READ_INTERVAL_MS     60     // Fast real-time local ToF loop for instant physical reflex
 #define CAMERA_CAPTURE_INTERVAL_MS  2500   // Capture frame every 2.5s while ACTIVE
 #define FIREBASE_PUSH_INTERVAL_MS   2000   // Push sensor telemetry every 2s
 #define FIREBASE_POLL_INTERVAL_MS   800    // Poll feedback metadata every 800ms
@@ -67,10 +67,10 @@
 // ─────────────────────────────────────────────
 //  DISTANCE RISK THRESHOLDS (millimeters)
 // ─────────────────────────────────────────────
-#define DISTANCE_DANGER_MM   500    // < 50cm  → DANGER  (strong vibration + alarm tone)
-#define DISTANCE_WARNING_MM  1000   // < 100cm → WARNING (pulsed vibration + warning beep)
-#define DISTANCE_CAUTION_MM  2000   // < 200cm → CAUTION (gentle tactile alert)
-// ≥ 200cm → CLEAR
+#define DISTANCE_DANGER_MM   500    // < 500mm  (0.5m) → DANGER  (strong vibration + alarm tone)
+#define DISTANCE_WARNING_MM  800    // < 800mm  (0.8m) → WARNING (pulsed vibration + warning beep)
+#define DISTANCE_CAUTION_MM  1200   // < 1200mm (1.2m) → CAUTION (gentle tactile alert)
+// ≥ 1200mm → CLEAR
 
 // ─────────────────────────────────────────────
 //  ENUMS

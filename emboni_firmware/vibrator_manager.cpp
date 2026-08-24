@@ -78,12 +78,12 @@ void vibrator_warning() {
 }
 
 void vibrator_danger() {
-    // High risk: 4x rapid strong power pulses (~78% power)
-    for (int i = 0; i < 4; i++) {
+    // High risk: 3x rapid strong power pulses (~78% power)
+    for (int i = 0; i < 3; i++) {
         vibrator_set_power(VIBRATOR_POWER_STRONG);
-        delay(110);
+        delay(90);
         vibrator_off();
-        delay(60);
+        delay(50);
     }
 }
 

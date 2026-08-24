@@ -4,6 +4,8 @@
 
 static Adafruit_VL53L0X lox;
 static bool lox_ready = false;
+static SensorData _latest_sensor = { -1, RISK_UNKNOWN, false };
+static portMUX_TYPE _sensor_mux = portMUX_INITIALIZER_UNLOCKED;
 
 bool sensor_init() {
     // VL53L0X Time-of-Flight Sensor over I2C — XIAO ESP32-S3: D4=GPIO5 (SDA), D5=GPIO6 (SCL)
@@ -40,20 +42,32 @@ SensorData sensor_read() {
     if (!data.valid || data.distance_mm <= 0) {
         data.risk_level = RISK_UNKNOWN;
     } else if (data.distance_mm < DISTANCE_DANGER_MM) {
-        // < 50cm: DANGER (immediate hazard / imminent bump)
+        // < 500mm: DANGER (immediate hazard / imminent bump)
         data.risk_level = RISK_DANGER;
     } else if (data.distance_mm < DISTANCE_WARNING_MM) {
-        // 50–100cm: WARNING (approaching close obstacle)
+        // 500–800mm: WARNING (approaching close obstacle)
         data.risk_level = RISK_WARNING;
     } else if (data.distance_mm < DISTANCE_CAUTION_MM) {
-        // 100–200cm: CAUTION (distant obstacle detected)
+        // 800–1200mm: CAUTION (distant obstacle detected)
         data.risk_level = RISK_CAUTION;
     } else {
-        // ≥ 200cm: CLEAR
+        // ≥ 1200mm: CLEAR
         data.risk_level = RISK_CLEAR;
     }
 
+    portENTER_CRITICAL(&_sensor_mux);
+    _latest_sensor = data;
+    portEXIT_CRITICAL(&_sensor_mux);
+
     return data;
+}
+
+SensorData sensor_get_latest() {
+    SensorData copy;
+    portENTER_CRITICAL(&_sensor_mux);
+    copy = _latest_sensor;
+    portEXIT_CRITICAL(&_sensor_mux);
+    return copy;
 }
 
 const char* risk_level_name(RiskLevel level) {

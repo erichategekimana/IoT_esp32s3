@@ -12,6 +12,7 @@ struct SensorData {
 
 bool            sensor_init();
 SensorData      sensor_read();
+SensorData      sensor_get_latest();
 const char*     risk_level_name(RiskLevel level);
 
 // Returns true if this reading should trigger an immediate camera capture (e.g. Danger zone)
